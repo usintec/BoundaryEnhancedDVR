@@ -24,5 +24,7 @@ public:
         float x,
         float y);
     void setMat4(const std::string& name, const glm::mat4& mat);
+    void setVec3(const std::string& name, float x, float y, float z);
+
     void use();
 };

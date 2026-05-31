@@ -79,18 +79,59 @@ int main()
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         shader.use();
+        //bind the 3D texture.
+        volumeTex.bind(0);
 
+        shader.setInt(
+            "volumeTex",
+            0);
+
+        shader.setVec3(
+            "cameraPos",
+            0.0f,
+            0.0f,
+            4.0f);
+
+        shader.setVec3(
+            "lightPos",
+            2.0f,
+            2.0f,
+            2.0f);
         //-----------------------------------
         // MVP (temporary static camera)
         //-----------------------------------
 
         glm::mat4 model = glm::mat4(1.0f);
-        glm::mat4 view = glm::mat4(1.0f);
-        glm::mat4 proj = glm::mat4(1.0f);
+        //glm::mat4 view = glm::mat4(1.0f);
+        //glm::mat4 proj = glm::mat4(1.0f);
+
+        glm::mat4 view =
+            glm::lookAt(
+                glm::vec3(0, 0, 4),
+                glm::vec3(0, 0, 0),
+                glm::vec3(0, 1, 0));
+
+        glm::mat4 projection =
+            glm::perspective(
+                glm::radians(45.0f),
+                800.0f / 600.0f,
+                0.1f,
+                100.0f);
+
+
+        //animation
+        float angle =
+            glfwGetTime() * 0.25f;
+
+        model =
+            glm::rotate(
+                model,
+                angle,
+                glm::vec3(0, 1, 0));
 
         shader.setMat4("model", model);
         shader.setMat4("view", view);
-        shader.setMat4("projection", proj);
+        shader.setMat4("projection", projection);
 
         //-----------------------------------
         // Bind volume (for later stages)
