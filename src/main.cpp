@@ -11,6 +11,7 @@
 #include "VolumeTexture.h"
 #include "MeshRenderer.h"
 #include "Shader.h"
+#include <vector>
 
 int main()
 {
@@ -20,7 +21,7 @@ int main()
 
     glfwInit();
 
-    GLFWwindow* window =
+    GLFWwindow *window =
         glfwCreateWindow(
             800,
             600,
@@ -84,7 +85,8 @@ int main()
 
     auto seg =
         NiftiLoader::load(
-            "assets/BraTS20_Training_070_seg.nii");
+            "assets/BraTS20_Training_070_seg.nii",
+            false);
 
     std::cout
         << "Segmentation Loaded: "
@@ -114,12 +116,49 @@ int main()
     cube.createCube();
 
     //-----------------------------------
-    // Shader
+    // Shader + backface FBO
     //-----------------------------------
 
     Shader shader(
         "shaders/Volume.vert",
         "shaders/Volume.frag");
+
+    // Back-face shader writes texture coordinates to a render target
+    Shader backfaceShader(
+        "shaders/Volume.vert",
+        "shaders/Backface.frag");
+
+    // Create framebuffer and texture for back-face positions
+    GLuint backFBO = 0;
+    GLuint backTex = 0;
+    GLuint backDepthRBO = 0;
+
+    int winW = 800;
+    int winH = 600;
+
+    glGenFramebuffers(1, &backFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, backFBO);
+
+    glGenTextures(1, &backTex);
+    glBindTexture(GL_TEXTURE_2D, backTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, winW, winH, 0, GL_RGBA, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, backTex, 0);
+
+    // Depth renderbuffer for correct depth testing when rendering backfaces
+    glGenRenderbuffers(1, &backDepthRBO);
+    glBindRenderbuffer(GL_RENDERBUFFER, backDepthRBO);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, winW, winH);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, backDepthRBO);
+
+    GLenum fboStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (fboStatus != GL_FRAMEBUFFER_COMPLETE)
+    {
+        std::cerr << "Backface FBO incomplete: " << fboStatus << std::endl;
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     //-----------------------------------
     // Render Loop
@@ -131,127 +170,69 @@ int main()
         // Clear
         //-----------------------------------
 
-        glClearColor(
-            0.01f,
-            0.01f,
-            0.015f,
-            1.0f);
-
-        glClear(
-            GL_COLOR_BUFFER_BIT |
-            GL_DEPTH_BUFFER_BIT);
-
-        //-----------------------------------
-        // Shader
-        //-----------------------------------
-
-        shader.use();
-
-        //-----------------------------------
-        // MRI Volume
-        //-----------------------------------
-
-        glActiveTexture(
-            GL_TEXTURE0);
-
-        glBindTexture(
-            GL_TEXTURE_3D,
-            brainTex.id);
-
-        shader.setInt(
-            "volumeTex",
-            0);
-
-        //-----------------------------------
-        // Segmentation Volume
-        //-----------------------------------
-
-        glActiveTexture(
-            GL_TEXTURE1);
-
-        glBindTexture(
-            GL_TEXTURE_3D,
-            segTex.id);
-
-        shader.setInt(
-            "labelTex",
-            1);
-
-        //-----------------------------------
-        // Camera
-        //-----------------------------------
-
-        shader.setVec3(
-            "cameraPos",
-            0.0f,
-            0.0f,
-            4.0f);
-
-        shader.setVec3(
-            "lightPos",
-            2.0f,
-            2.0f,
-            2.0f);
+        glClearColor(0.01f, 0.01f, 0.015f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         //-----------------------------------
         // Matrices
         //-----------------------------------
 
-        glm::mat4 model =
-            glm::mat4(1.0f);
+        glm::mat4 model = glm::mat4(1.0f);
 
-        float angle =
-            glfwGetTime() *
-            0.25f;
+        float angle = glfwGetTime() * 0.25f;
+        model = glm::rotate(model, angle, glm::vec3(0.0f, 1.0f, 0.0f));
 
-        model =
-            glm::rotate(
-                model,
-                angle,
-                glm::vec3(
-                    0.0f,
-                    1.0f,
-                    0.0f));
+        glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 
-        glm::mat4 view =
-            glm::lookAt(
-                glm::vec3(
-                    0.0f,
-                    0.0f,
-                    4.0f),
-                glm::vec3(
-                    0.0f,
-                    0.0f,
-                    0.0f),
-                glm::vec3(
-                    0.0f,
-                    1.0f,
-                    0.0f));
-
-        glm::mat4 projection =
-            glm::perspective(
-                glm::radians(
-                    45.0f),
-                800.0f / 600.0f,
-                0.1f,
-                100.0f);
-
-        shader.setMat4(
-            "model",
-            model);
-
-        shader.setMat4(
-            "view",
-            view);
-
-        shader.setMat4(
-            "projection",
-            projection);
+        glm::mat4 projection = glm::perspective(glm::radians(45.0f), float(winW) / float(winH), 0.1f, 100.0f);
 
         //-----------------------------------
-        // Draw Cube
+        // First pass: render back-face texture (store cube coordinates)
         //-----------------------------------
 
+        glBindFramebuffer(GL_FRAMEBUFFER, backFBO);
+        glViewport(0, 0, winW, winH);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_FRONT);
+        backfaceShader.use();
+        backfaceShader.setMat4("model", model);
+        backfaceShader.setMat4("view", view);
+        backfaceShader.setMat4("projection", projection);
+        cube.draw();
+
+        // Second pass: main volume render
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, winW, winH);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        glCullFace(GL_BACK);
+        shader.use();
+
+        shader.setMat4("model", model);
+        shader.setMat4("view", view);
+        shader.setMat4("projection", projection);
+
+        shader.setVec3("cameraPos", 0.0f, 0.0f, 4.0f);
+        shader.setVec3("lightPos", 2.0f, 2.0f, 2.0f);
+
+        // Bind volume and label textures
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_3D, brainTex.id);
+        shader.setInt("volumeTex", 0);
+
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_3D, segTex.id);
+        shader.setInt("labelTex", 1);
+
+        // Back-face texture (screen aligned)
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, backTex);
+        shader.setInt("backfaceTex", 2);
+        shader.setVec2("screenSize", (float)winW, (float)winH);
+
+        // Draw proxy cube for volume
         cube.draw();
 
         //-----------------------------------
@@ -259,7 +240,6 @@ int main()
         //-----------------------------------
 
         glfwSwapBuffers(window);
-
         glfwPollEvents();
     }
 

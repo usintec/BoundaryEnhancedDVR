@@ -6,7 +6,6 @@
 class NiftiVolume
 {
 public:
-
     int width;
     int height;
     int depth;
@@ -17,7 +16,7 @@ public:
 class NiftiLoader
 {
 public:
-
     static NiftiVolume load(
-        const std::string& path);
+        const std::string &path,
+        bool normalize = true);
 };

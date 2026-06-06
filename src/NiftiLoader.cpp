@@ -6,14 +6,15 @@
 
 NiftiVolume
 NiftiLoader::load(
-    const std::string& path)
+    const std::string &path,
+    bool normalize)
 {
     std::cout
         << "Loading NIfTI: "
         << path
         << std::endl;
 
-    nifti_image* image =
+    nifti_image *image =
         nifti_image_read(
             path.c_str(),
             1);
@@ -73,8 +74,8 @@ NiftiLoader::load(
     {
     case DT_UINT8:
     {
-        uint8_t* src =
-            static_cast<uint8_t*>(
+        uint8_t *src =
+            static_cast<uint8_t *>(
                 image->data);
 
         for (size_t i = 0; i < voxelCount; i++)
@@ -109,8 +110,8 @@ NiftiLoader::load(
 
     case DT_INT16:
     {
-        short* src =
-            static_cast<short*>(
+        short *src =
+            static_cast<short *>(
                 image->data);
 
         for (size_t i = 0; i < voxelCount; i++)
@@ -148,15 +149,19 @@ NiftiLoader::load(
             "Unsupported datatype");
     }
     }
-    
-    float range =
-        maxVal - minVal;
 
-    for (size_t i = 0;i < voxelCount;i++)
+    float range = maxVal - minVal;
+
+    if (normalize)
     {
-        volume.voxels[i] =
-            (volume.voxels[i] - minVal)
-            / range;
+        if (range <= 0.0f)
+            range = 1.0f;
+
+        for (size_t i = 0; i < voxelCount; i++)
+        {
+            volume.voxels[i] =
+                (volume.voxels[i] - minVal) / range;
+        }
     }
 
     nifti_image_free(image);
