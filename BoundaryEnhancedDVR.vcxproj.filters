@@ -21,6 +21,10 @@
     <None Include="shaders\Volume.vert" />
     <None Include=".gitignore" />
     <None Include="..\..\..\Downloads\brain.raw" />
+    <None Include="assets\BraTS20_Training_070_seg.nii.zip" />
+    <None Include="assets\BraTS20_Training_070_t1ce.nii.zip" />
+    <None Include="assets\BraTS20_Training_070_seg.nii" />
+    <None Include="assets\BraTS20_Training_070_t1ce.nii" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\VolumeLoader.h">
@@ -56,6 +60,15 @@
     <ClInclude Include="glad\include\KHR\khrplatform.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="include\NiftiLoader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Downloads\nifti_clib-master\nifti_clib-master\niftilib\nifti1_io.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Downloads\nifti_clib-master\nifti_clib-master\znzlib\znzlib.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\VolumeLoader.cpp">
@@ -86,6 +99,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\Shader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\NiftiLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Downloads\nifti_clib-master\nifti_clib-master\niftilib\nifti1_io.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Downloads\nifti_clib-master\nifti_clib-master\znzlib\znzlib.c">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
