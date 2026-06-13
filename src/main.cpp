@@ -68,7 +68,34 @@ int main()
         << std::endl;
 
     //-----------------------------------
-    // Upload MRI
+    // Load FLAIR
+    //-----------------------------------
+
+    auto flair =
+        NiftiLoader::load(
+            "assets/BraTS20_Training_070_flair.nii");
+
+    std::cout
+        << "FLAIR Loaded: "
+        << flair.width << " x "
+        << flair.height << " x "
+        << flair.depth
+        << std::endl;
+
+    //-----------------------------------
+    // Upload FLAIR EMRI
+    //-----------------------------------
+
+    VolumeTexture flairTex;
+
+    flairTex.uploadFloat(
+        flair.width,
+        flair.height,
+        flair.depth,
+        flair.voxels.data());
+
+    //-----------------------------------
+    // Upload T1ce MRI
     //-----------------------------------
 
     VolumeTexture brainTex;
@@ -185,7 +212,7 @@ int main()
         glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 
         glm::mat4 projection = glm::perspective(glm::radians(45.0f), float(winW) / float(winH), 0.1f, 100.0f);
-
+        
         //-----------------------------------
         // First pass: render back-face texture (store cube coordinates)
         //-----------------------------------
@@ -201,7 +228,7 @@ int main()
         backfaceShader.setMat4("view", view);
         backfaceShader.setMat4("projection", projection);
         cube.draw();
-
+        
         // Second pass: main volume render
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, winW, winH);
@@ -226,10 +253,14 @@ int main()
         glBindTexture(GL_TEXTURE_3D, segTex.id);
         shader.setInt("labelTex", 1);
 
-        // Back-face texture (screen aligned)
         glActiveTexture(GL_TEXTURE2);
-        glBindTexture(GL_TEXTURE_2D, backTex);
-        shader.setInt("backfaceTex", 2);
+        glBindTexture(GL_TEXTURE_3D,flairTex.id);
+        shader.setInt("flairTex",2);
+
+        // Back-face texture (screen aligned)
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D,backTex);
+        shader.setInt("backfaceTex",3);
         shader.setVec2("screenSize", (float)winW, (float)winH);
 
         // Draw proxy cube for volume

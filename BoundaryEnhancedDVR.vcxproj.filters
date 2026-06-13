@@ -21,10 +21,10 @@
     <None Include="shaders\Volume.vert" />
     <None Include=".gitignore" />
     <None Include="..\..\..\Downloads\brain.raw" />
-    <None Include="assets\BraTS20_Training_070_seg.nii.zip" />
-    <None Include="assets\BraTS20_Training_070_t1ce.nii.zip" />
     <None Include="assets\BraTS20_Training_070_seg.nii" />
     <None Include="assets\BraTS20_Training_070_t1ce.nii" />
+    <None Include="shaders\Backface.frag" />
+    <None Include="assets\BraTS20_Training_070_flair.nii" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\VolumeLoader.h">

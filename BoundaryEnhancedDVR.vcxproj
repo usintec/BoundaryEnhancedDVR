@@ -134,10 +134,10 @@
   <ItemGroup>
     <None Include="..\..\..\Downloads\brain.raw" />
     <None Include=".gitignore" />
+    <None Include="assets\BraTS20_Training_070_flair.nii" />
     <None Include="assets\BraTS20_Training_070_seg.nii" />
-    <None Include="assets\BraTS20_Training_070_seg.nii.zip" />
     <None Include="assets\BraTS20_Training_070_t1ce.nii" />
-    <None Include="assets\BraTS20_Training_070_t1ce.nii.zip" />
+    <None Include="shaders\Backface.frag" />
     <None Include="shaders\Boundary.comp" />
     <None Include="shaders\Gradient.comp" />
     <None Include="shaders\Volume.frag" />
