@@ -149,10 +149,12 @@
     <ClInclude Include="glad\include\glad\glad.h" />
     <ClInclude Include="glad\include\KHR\khrplatform.h" />
     <ClInclude Include="include\Camera.h" />
+    <ClInclude Include="include\MeshExtraction.h" />
     <ClInclude Include="include\MeshRenderer.h" />
     <ClInclude Include="include\Evaluation.h" />
     <ClInclude Include="include\GradientVolume.h" />
     <ClInclude Include="include\NiftiLoader.h" />
+    <ClInclude Include="include\RenderCapture.h" />
     <ClInclude Include="include\Shader.h" />
     <ClInclude Include="include\TransferFunction.h" />
     <ClInclude Include="include\VolumeLoader.h" />
@@ -163,11 +165,13 @@
     <ClCompile Include="..\..\..\Downloads\nifti_clib-master\nifti_clib-master\niftilib\nifti1_io.c" />
     <ClCompile Include="..\..\..\Downloads\nifti_clib-master\nifti_clib-master\znzlib\znzlib.c" />
     <ClCompile Include="glad\src\glad.c" />
+    <ClCompile Include="src\MeshExtraction.cpp" />
     <ClCompile Include="src\MeshRenderer.cpp" />
     <ClCompile Include="src\Evaluation.cpp" />
     <ClCompile Include="src\GradientVolume.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\NiftiLoader.cpp" />
+    <ClCompile Include="src\RenderCapture.cpp" />
     <ClCompile Include="src\Shader.cpp" />
     <ClCompile Include="src\TransferFunction.cpp" />
     <ClCompile Include="src\VolumeLoader.cpp" />

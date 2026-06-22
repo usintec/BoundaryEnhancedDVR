@@ -13,8 +13,19 @@
 #include "Shader.h"
 #include <vector>
 
+#include <Evaluation.h>
+#include <RenderCapture.h>
+#include <MeshExtraction.h>
+
 int main()
 {
+    double fps = 0.0;
+
+    double lastTime =
+        glfwGetTime();
+
+    int frameCount = 0;
+
     //-----------------------------------
     // GLFW
     //-----------------------------------
@@ -122,6 +133,28 @@ int main()
         << seg.depth
         << std::endl;
 
+    Evaluation evaluator;
+
+    struct RenderConfiguration
+    {
+        std::string name;
+
+        bool boundary;
+        bool flair;
+        bool illumination;
+    };
+    std::vector<RenderConfiguration> configs =
+    {
+        {"Standard DVR",false,false,false},
+
+        {"TF-DVR",false,false,false},
+
+        {"BE-DVR",true,false,false},
+
+        {"BE-DVR-GI",true,false,true},
+
+        {"BE-MDVR",true,true,true}
+    };
     //-----------------------------------
     // Upload Segmentation
     //-----------------------------------
@@ -141,7 +174,7 @@ int main()
     MeshRenderer cube;
 
     cube.createCube();
-
+    
     //-----------------------------------
     // Shader + backface FBO
     //-----------------------------------
@@ -187,12 +220,113 @@ int main()
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+    // Create Offscreen Evaluation FBO
+    GLuint evalFBO;
+    GLuint evalColorTex;
+    GLuint evalDepth;
+
+    glGenFramebuffers(
+        1,
+        &evalFBO);
+
+    glBindFramebuffer(
+        GL_FRAMEBUFFER,
+        evalFBO);
+
+    glGenTextures(
+        1,
+        &evalColorTex);
+
+    glBindTexture(
+        GL_TEXTURE_2D,
+        evalColorTex);
+
+    glTexImage2D(
+        GL_TEXTURE_2D,
+        0,
+        GL_RGBA8,
+        winW,
+        winH,
+        0,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        nullptr);
+
+    glFramebufferTexture2D(
+        GL_FRAMEBUFFER,
+        GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D,
+        evalColorTex,
+        0);
+
+    glGenRenderbuffers(
+        1,
+        &evalDepth);
+
+    glBindRenderbuffer(
+        GL_RENDERBUFFER,
+        evalDepth);
+
+    glRenderbufferStorage(
+        GL_RENDERBUFFER,
+        GL_DEPTH24_STENCIL8,
+        winW,
+        winH);
+
+    glFramebufferRenderbuffer(
+        GL_FRAMEBUFFER,
+        GL_DEPTH_STENCIL_ATTACHMENT,
+        GL_RENDERBUFFER,
+        evalDepth);
+
+    glBindFramebuffer(
+        GL_FRAMEBUFFER,
+        0);
+
+    bool runEvaluation = false;
+    bool evaluationFinished = false;
+
+    //-----------------------------------
+    // Evaluation
+    //-----------------------------------
+    auto gtMask =
+        MeshExtraction::
+        extractTumorMask(
+            seg.voxels);
+
+    auto gtBoundary =
+        MeshExtraction::
+        computeBoundary(
+            gtMask,
+            brain.width,
+            brain.height);
+
+    evaluator.setGroundTruth(
+        gtMask,
+        gtBoundary);
     //-----------------------------------
     // Render Loop
     //-----------------------------------
 
     while (!glfwWindowShouldClose(window))
     {
+        frameCount++;
+
+        double current =
+            glfwGetTime();
+
+        if (current - lastTime >= 1.0)
+        {
+            fps =
+                frameCount /
+                (current - lastTime);
+
+            frameCount = 0;
+
+            lastTime =
+                current;
+        }
+
         //-----------------------------------
         // Clear
         //-----------------------------------
@@ -226,46 +360,211 @@ int main()
         backfaceShader.use();
         backfaceShader.setMat4("model", model);
         backfaceShader.setMat4("view", view);
-        backfaceShader.setMat4("projection", projection);
-        cube.draw();
-        
-        // Second pass: main volume render
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, winW, winH);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        backfaceShader.setMat4("projection", projection);      
 
-        glCullFace(GL_BACK);
-        shader.use();
+        if (runEvaluation && !evaluationFinished)
+        {
+            for (const auto& cfg : configs)
+            {
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_3D, brainTex.id);
+                shader.setInt("volumeTex", 0);
 
-        shader.setMat4("model", model);
-        shader.setMat4("view", view);
-        shader.setMat4("projection", projection);
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_3D, segTex.id);
+                shader.setInt("labelTex", 1);
 
-        shader.setVec3("cameraPos", 0.0f, 0.0f, 4.0f);
-        shader.setVec3("lightPos", 2.0f, 2.0f, 2.0f);
+                glActiveTexture(GL_TEXTURE2);
+                glBindTexture(GL_TEXTURE_3D, flairTex.id);
+                shader.setInt("flairTex", 2);
 
-        // Bind volume and label textures
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_3D, brainTex.id);
-        shader.setInt("volumeTex", 0);
+                glActiveTexture(GL_TEXTURE3);
+                glBindTexture(GL_TEXTURE_2D, backTex);
+                shader.setInt("backfaceTex", 3);
 
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_3D, segTex.id);
-        shader.setInt("labelTex", 1);
+                //----------------------------------
+                // render configuration
+                //----------------------------------
 
-        glActiveTexture(GL_TEXTURE2);
-        glBindTexture(GL_TEXTURE_3D,flairTex.id);
-        shader.setInt("flairTex",2);
+                glBindFramebuffer(
+                    GL_FRAMEBUFFER,
+                    evalFBO);
 
-        // Back-face texture (screen aligned)
-        glActiveTexture(GL_TEXTURE3);
-        glBindTexture(GL_TEXTURE_2D,backTex);
-        shader.setInt("backfaceTex",3);
-        shader.setVec2("screenSize", (float)winW, (float)winH);
+                glViewport(
+                    0,
+                    0,
+                    winW,
+                    winH);
 
-        // Draw proxy cube for volume
-        cube.draw();
+                glClear(
+                    GL_COLOR_BUFFER_BIT |
+                    GL_DEPTH_BUFFER_BIT);
 
+                shader.use();
+
+                shader.setBool(
+                    "useBoundary",
+                    cfg.boundary);
+
+                shader.setBool(
+                    "useFlair",
+                    cfg.flair);
+
+                shader.setBool(
+                    "useIllumination",
+                    cfg.illumination);
+
+                cube.draw();
+
+
+                glFinish();
+
+                //----------------------------------
+                // FPS Measurement
+                //----------------------------------
+                double start =
+                    glfwGetTime();
+
+                cube.draw();
+
+                glFinish();
+
+                double end =
+                    glfwGetTime();
+
+                double fps =
+                    1.0 /
+                    (end - start);
+
+
+                //----------------------------------
+                // capture image
+                //----------------------------------
+                auto image =
+                    RenderCapture::
+                    captureFloatImage(
+                        winW,
+                        winH);
+                //----------------------------------
+                // Create Render Mask
+                //----------------------------------
+                auto renderMask =
+                    RenderCapture::
+                    extractMask(
+                        image,
+                        winW,
+                        winH);
+                //----------------------------------
+                // Create Render Boundary
+                //----------------------------------
+                auto renderBoundary =
+                    RenderCapture::
+                    extractBoundary(
+                        image,
+                        winW,
+                        winH);
+                //----------------------------------
+                // Extract Background Region
+                //----------------------------------
+                auto tumorPixels =
+                    RenderCapture::
+                    extractTumorPixels(
+                        image,
+                        renderMask);
+                //----------------------------------
+                // Extract Background Region
+                //----------------------------------
+                auto backgroundPixels =
+                    RenderCapture::
+                    extractBackgroundPixels(
+                        image,
+                        renderMask);
+                //----------------------------------
+                // evaluate: For now use the rendered image as SSIM reference:
+                // Later we can replace this with a proper ground-truth projection.
+                //----------------------------------
+
+                auto result =
+                    evaluator.evaluate(
+                        cfg.name,
+                        renderMask,
+                        renderBoundary,
+                        image,
+                        image,
+                        tumorPixels,
+                        backgroundPixels,
+                        fps);
+                //store
+                evaluator.addResult(
+                    result);
+            }
+
+            //----------------------------------
+            // save results
+            //----------------------------------
+
+            evaluator.printTable();
+
+            evaluator.saveCSV(
+                "EvaluationResults.csv");
+
+            evaluationFinished = true;
+
+            std::cout
+                << "\nEvaluation Complete\n";
+        }
+        else {
+            shader.setBool(
+                "useBoundary",
+                true);
+
+            shader.setBool(
+                "useFlair",
+                true);
+
+            shader.setBool(
+                "useIllumination",
+                true);
+
+            cube.draw();
+
+            // Second pass: main volume render
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, winW, winH);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+            glCullFace(GL_BACK);
+            shader.use();
+
+            shader.setMat4("model", model);
+            shader.setMat4("view", view);
+            shader.setMat4("projection", projection);
+
+            shader.setVec3("cameraPos", 0.0f, 0.0f, 4.0f);
+            shader.setVec3("lightPos", 2.0f, 2.0f, 2.0f);
+
+            // Bind volume and label textures
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_3D, brainTex.id);
+            shader.setInt("volumeTex", 0);
+
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_3D, segTex.id);
+            shader.setInt("labelTex", 1);
+
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_3D, flairTex.id);
+            shader.setInt("flairTex", 2);
+
+            // Back-face texture (screen aligned)
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, backTex);
+            shader.setInt("backfaceTex", 3);
+            shader.setVec2("screenSize", (float)winW, (float)winH);
+
+            // Draw proxy cube for volume
+            cube.draw();
+        }
         //-----------------------------------
         // Present
         //-----------------------------------

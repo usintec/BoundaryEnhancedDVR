@@ -13,6 +13,10 @@ uniform vec2 screenSize;
 uniform vec3 cameraPos;
 uniform vec3 lightPos;
 
+uniform bool useBoundary;
+uniform bool useFlair;
+uniform bool useIllumination;
+
 const int MAX_STEPS=256;
 const float STEP_SIZE=.008;
 uniform sampler3D labelTex;
@@ -199,20 +203,24 @@ void main()
                 flairTex,
                 samplePos).r;
 
-        //float density = mix(flair,t1ce,0.6);
-        
-        //float density =max(t1ce,flair);
-
         float label=texture(labelTex,samplePos).r;
 
         float density;
 
         if(label > 0.5)
         {
-            density =
-                max(
-                    t1ce,
-                    flair);
+            if(useFlair)
+            {
+                density =
+                    max(
+                        t1ce,
+                        flair);
+            }
+            else
+            {
+                density =
+                    t1ce;
+            }
         }
         else
         {
@@ -221,7 +229,14 @@ void main()
         }
         
         vec3 gradient=computeGradient(samplePos);
-        float boundary = computeBoundaryStrength(gradient);
+        float boundary = 0.0;
+
+        if(useBoundary)
+        {
+            boundary =
+                computeBoundaryStrength(
+                    gradient);
+        }
         vec3 normal =
         length(gradient) > 0.0001
         ?
@@ -240,12 +255,15 @@ void main()
                 WorldPos);
         
         vec4 sampleColor=transferFunction(density,flair, label,boundary);
-        sampleColor.rgb =
-            applyPhongLighting(
-                sampleColor.rgb,
-                normal,
-                lightDir,
-                viewDir);
+        if(useIllumination)
+        {
+            sampleColor.rgb =
+                applyPhongLighting(
+                    sampleColor.rgb,
+                    normal,
+                    lightDir,
+                    viewDir);
+        }
         sampleColor.rgb *=
         (
             1.0 +
