@@ -5,24 +5,24 @@
 #include <cmath>
 #include <numeric>
 
-//Ground Truth Storage
+// Ground Truth Storage
 void Evaluation::setGroundTruth(
-    const std::vector<unsigned char>& mask,
-    const std::vector<float>& boundary)
+    const std::vector<unsigned char> &mask,
+    const std::vector<float> &boundary)
 {
     gtMask = mask;
 
     gtBoundary = boundary;
 }
-//Evaluate One Rendering Method
+// Evaluate One Rendering Method
 EvaluationResult Evaluation::evaluate(
-    const std::string& method,
-    const std::vector<unsigned char>& renderMask,
-    const std::vector<float>& renderBoundary,
-    const std::vector<float>& renderImage,
-    const std::vector<float>& referenceImage,
-    const std::vector<float>& tumorPixels,
-    const std::vector<float>& backgroundPixels,
+    const std::string &method,
+    const std::vector<unsigned char> &renderMask,
+    const std::vector<float> &renderBoundary,
+    const std::vector<float> &renderImage,
+    const std::vector<float> &referenceImage,
+    const std::vector<float> &tumorPixels,
+    const std::vector<float> &backgroundPixels,
     double fps)
 {
     EvaluationResult result;
@@ -53,38 +53,42 @@ EvaluationResult Evaluation::evaluate(
 
     return result;
 }
-//Store Result
+// Store Result
 void Evaluation::addResult(
-    const EvaluationResult& result)
+    const EvaluationResult &result)
 {
     results.push_back(result);
 }
 double Evaluation::computeBoundaryDice(
-    const std::vector<unsigned char>& gt,
-    const std::vector<unsigned char>& render)
+    const std::vector<unsigned char> &gt,
+    const std::vector<unsigned char> &render)
 {
     double intersection = 0.0;
     double gtCount = 0.0;
     double renderCount = 0.0;
 
-    for (size_t i = 0;i < gt.size();i++)
+    for (size_t i = 0; i < gt.size(); i++)
     {
-        if (gt[i]) gtCount++;
-        if (render[i]) renderCount++;
+        // Guard against mismatched sizes: iterate only over the common range.
+        if (i >= render.size())
+            break;
+
+        if (gt[i])
+            gtCount++;
+        if (render[i])
+            renderCount++;
 
         if (gt[i] && render[i])
             intersection++;
     }
 
-    return
-        (2.0 * intersection)
-        /
-        (gtCount + renderCount + 1e-6);
+    return (2.0 * intersection) /
+           (gtCount + renderCount + 1e-6);
 }
 
 double Evaluation::computeBPI(
-    const std::vector<float>& gt,
-    const std::vector<float>& render)
+    const std::vector<float> &gt,
+    const std::vector<float> &render)
 {
     double gtSum = 0.0;
     double renderSum = 0.0;
@@ -99,20 +103,18 @@ double Evaluation::computeBPI(
 }
 
 double Evaluation::computeCNR(
-    const std::vector<float>& tumor,
-    const std::vector<float>& background)
+    const std::vector<float> &tumor,
+    const std::vector<float> &background)
 {
     auto mean =
-        [](const std::vector<float>& v)
-        {
-            return
-                std::accumulate(
-                    v.begin(),
-                    v.end(),
-                    0.0)
-                /
-                v.size();
-        };
+        [](const std::vector<float> &v)
+    {
+        return std::accumulate(
+                   v.begin(),
+                   v.end(),
+                   0.0) /
+               v.size();
+    };
 
     double mt = mean(tumor);
     double mb = mean(background);
@@ -129,15 +131,13 @@ double Evaluation::computeCNR(
     st = sqrt(st / tumor.size());
     sb = sqrt(sb / background.size());
 
-    return
-        fabs(mt - mb)
-        /
-        sqrt(st * st + sb * sb + 1e-6);
+    return fabs(mt - mb) /
+           sqrt(st * st + sb * sb + 1e-6);
 }
 
 double Evaluation::computeSSIM(
-    const std::vector<float>& A,
-    const std::vector<float>& B)
+    const std::vector<float> &A,
+    const std::vector<float> &B)
 {
     const double C1 = 0.01 * 0.01;
     const double C2 = 0.03 * 0.03;
@@ -145,7 +145,7 @@ double Evaluation::computeSSIM(
     double meanA = 0;
     double meanB = 0;
 
-    for (size_t i = 0;i < A.size();i++)
+    for (size_t i = 0; i < A.size(); i++)
     {
         meanA += A[i];
         meanB += B[i];
@@ -158,14 +158,13 @@ double Evaluation::computeSSIM(
     double varB = 0;
     double cov = 0;
 
-    for (size_t i = 0;i < A.size();i++)
+    for (size_t i = 0; i < A.size(); i++)
     {
         varA += (A[i] - meanA) * (A[i] - meanA);
         varB += (B[i] - meanB) * (B[i] - meanB);
 
         cov +=
-            (A[i] - meanA)
-            *
+            (A[i] - meanA) *
             (B[i] - meanB);
     }
 
@@ -173,18 +172,11 @@ double Evaluation::computeSSIM(
     varB /= B.size();
     cov /= A.size();
 
-    return
-        (
-            (2 * meanA * meanB + C1)
-            *
-            (2 * cov + C2)
-            )
-        /
-        (
-            (meanA * meanA + meanB * meanB + C1)
-            *
-            (varA + varB + C2)
-            );
+    return (
+               (2 * meanA * meanB + C1) *
+               (2 * cov + C2)) /
+           ((meanA * meanA + meanB * meanB + C1) *
+            (varA + varB + C2));
 }
 
 void Evaluation::printTable() const
@@ -200,7 +192,7 @@ void Evaluation::printTable() const
     std::cout
         << "===============================================================\n";
 
-    for (const auto& r : results)
+    for (const auto &r : results)
     {
         std::cout
             << r.method << "\t"
@@ -214,7 +206,7 @@ void Evaluation::printTable() const
 }
 
 void Evaluation::saveCSV(
-    const std::string& filename) const
+    const std::string &filename) const
 {
     std::ofstream file(filename);
 
@@ -226,7 +218,7 @@ void Evaluation::saveCSV(
         << "SSIM,"
         << "FPS\n";
 
-    for (const auto& r : results)
+    for (const auto &r : results)
     {
         file
             << r.method << ","

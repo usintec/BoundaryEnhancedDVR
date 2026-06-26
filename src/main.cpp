@@ -6,6 +6,8 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <iostream>
+#include <map>
+#include <string>
 
 #include "NiftiLoader.h"
 #include "VolumeTexture.h"
@@ -144,17 +146,16 @@ int main()
         bool illumination;
     };
     std::vector<RenderConfiguration> configs =
-    {
-        {"Standard DVR",false,false,false},
+        {
+            {"Standard DVR", false, false, false},
 
-        {"TF-DVR",false,false,false},
+            {"TF-DVR", false, false, false},
 
-        {"BE-DVR",true,false,false},
+            {"BE-DVR", true, false, false},
 
-        {"BE-DVR-GI",true,false,true},
+            {"BE-DVR-GI", true, false, true},
 
-        {"BE-MDVR",true,true,true}
-    };
+            {"BE-MDVR", true, true, true}};
     //-----------------------------------
     // Upload Segmentation
     //-----------------------------------
@@ -174,7 +175,7 @@ int main()
     MeshRenderer cube;
 
     cube.createCube();
-    
+
     //-----------------------------------
     // Shader + backface FBO
     //-----------------------------------
@@ -287,23 +288,9 @@ int main()
     bool evaluationFinished = false;
 
     //-----------------------------------
-    // Evaluation
+    // Evaluation (multi-angle)
     //-----------------------------------
-    auto gtMask =
-        MeshExtraction::
-        extractTumorMask(
-            seg.voxels);
-
-    auto gtBoundary =
-        MeshExtraction::
-        computeBoundary(
-            gtMask,
-            brain.width,
-            brain.height);
-
-    evaluator.setGroundTruth(
-        gtMask,
-        gtBoundary);
+    // We'll produce CPU projections per-view during the evaluation loop.
     //-----------------------------------
     // Render Loop
     //-----------------------------------
@@ -346,7 +333,7 @@ int main()
         glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 
         glm::mat4 projection = glm::perspective(glm::radians(45.0f), float(winW) / float(winH), 0.1f, 100.0f);
-        
+
         //-----------------------------------
         // First pass: render back-face texture (store cube coordinates)
         //-----------------------------------
@@ -360,160 +347,123 @@ int main()
         backfaceShader.use();
         backfaceShader.setMat4("model", model);
         backfaceShader.setMat4("view", view);
-        backfaceShader.setMat4("projection", projection);      
+        backfaceShader.setMat4("projection", projection);
 
         if (runEvaluation && !evaluationFinished)
         {
-            for (const auto& cfg : configs)
+            // Multi-angle evaluation around tumor
+            std::vector<float> angles = {0, 45, 90, 135, 180, 225, 270, 315};
+
+            for (float angDeg : angles)
             {
-                glActiveTexture(GL_TEXTURE0);
-                glBindTexture(GL_TEXTURE_3D, brainTex.id);
-                shader.setInt("volumeTex", 0);
+                float ang = glm::radians(angDeg);
+                glm::mat4 modelA = glm::rotate(glm::mat4(1.0f), ang, glm::vec3(0.0f, 1.0f, 0.0f));
 
-                glActiveTexture(GL_TEXTURE1);
-                glBindTexture(GL_TEXTURE_3D, segTex.id);
-                shader.setInt("labelTex", 1);
+                glm::mat4 viewA = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+                glm::mat4 projectionA = glm::perspective(glm::radians(45.0f), float(winW) / float(winH), 0.1f, 100.0f);
 
-                glActiveTexture(GL_TEXTURE2);
-                glBindTexture(GL_TEXTURE_3D, flairTex.id);
-                shader.setInt("flairTex", 2);
+                // Compute CPU ground-truth projections (mask + image)
+                auto gtMask2D = RenderCapture::projectSegmentationMask(seg.voxels, seg.width, seg.height, seg.depth, modelA, viewA, projectionA, winW, winH, 0.5f);
+                auto gtImage2D = RenderCapture::projectVolumeImage(brain.voxels, brain.width, brain.height, brain.depth, modelA, viewA, projectionA, winW, winH);
+                auto gtBoundary2D = RenderCapture::extractBoundary(gtImage2D, winW, winH);
 
-                glActiveTexture(GL_TEXTURE3);
-                glBindTexture(GL_TEXTURE_2D, backTex);
-                shader.setInt("backfaceTex", 3);
+                evaluator.setGroundTruth(gtMask2D, gtBoundary2D);
 
-                //----------------------------------
-                // render configuration
-                //----------------------------------
+                for (const auto &cfg : configs)
+                {
+                    glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_3D, brainTex.id);
+                    shader.setInt("volumeTex", 0);
 
-                glBindFramebuffer(
-                    GL_FRAMEBUFFER,
-                    evalFBO);
+                    glActiveTexture(GL_TEXTURE1);
+                    glBindTexture(GL_TEXTURE_3D, segTex.id);
+                    shader.setInt("labelTex", 1);
 
-                glViewport(
-                    0,
-                    0,
-                    winW,
-                    winH);
+                    glActiveTexture(GL_TEXTURE2);
+                    glBindTexture(GL_TEXTURE_3D, flairTex.id);
+                    shader.setInt("flairTex", 2);
 
-                glClear(
-                    GL_COLOR_BUFFER_BIT |
-                    GL_DEPTH_BUFFER_BIT);
+                    glActiveTexture(GL_TEXTURE3);
+                    glBindTexture(GL_TEXTURE_2D, backTex);
+                    shader.setInt("backfaceTex", 3);
 
-                shader.use();
+                    //----------------------------------
+                    // render configuration
+                    //----------------------------------
 
-                shader.setBool(
-                    "useBoundary",
-                    cfg.boundary);
+                    glBindFramebuffer(GL_FRAMEBUFFER, evalFBO);
+                    glViewport(0, 0, winW, winH);
+                    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-                shader.setBool(
-                    "useFlair",
-                    cfg.flair);
+                    shader.use();
 
-                shader.setBool(
-                    "useIllumination",
-                    cfg.illumination);
+                    shader.setBool("useBoundary", cfg.boundary);
+                    shader.setBool("useFlair", cfg.flair);
+                    shader.setBool("useIllumination", cfg.illumination);
 
-                cube.draw();
+                    // use rotated model for this angle
+                    shader.setMat4("model", modelA);
+                    shader.setMat4("view", viewA);
+                    shader.setMat4("projection", projectionA);
 
+                    cube.draw();
 
-                glFinish();
+                    glFinish();
 
-                //----------------------------------
-                // FPS Measurement
-                //----------------------------------
-                double start =
-                    glfwGetTime();
+                    //----------------------------------
+                    // FPS Measurement
+                    //----------------------------------
+                    double start = glfwGetTime();
+                    cube.draw();
+                    glFinish();
+                    double end = glfwGetTime();
+                    double fpsLocal = 1.0 / (end - start);
 
-                cube.draw();
+                    //----------------------------------
+                    // capture image
+                    //----------------------------------
+                    auto image = RenderCapture::captureFloatImage(winW, winH);
+                    auto renderMask = RenderCapture::extractMask(image, winW, winH);
+                    auto renderBoundary = RenderCapture::extractBoundary(image, winW, winH);
 
-                glFinish();
+                    // Use GT mask to extract tumor/background pixels from GT image
+                    auto tumorPixels = RenderCapture::extractTumorPixels(gtImage2D, gtMask2D);
+                    auto backgroundPixels = RenderCapture::extractBackgroundPixels(gtImage2D, gtMask2D);
 
-                double end =
-                    glfwGetTime();
+                    auto result = evaluator.evaluate(cfg.name + " @" + std::to_string((int)angDeg), renderMask, renderBoundary, image, gtImage2D, tumorPixels, backgroundPixels, fpsLocal);
 
-                double fps =
-                    1.0 /
-                    (end - start);
-
-
-                //----------------------------------
-                // capture image
-                //----------------------------------
-                auto image =
-                    RenderCapture::
-                    captureFloatImage(
-                        winW,
-                        winH);
-                //----------------------------------
-                // Create Render Mask
-                //----------------------------------
-                auto renderMask =
-                    RenderCapture::
-                    extractMask(
-                        image,
-                        winW,
-                        winH);
-                //----------------------------------
-                // Create Render Boundary
-                //----------------------------------
-                auto renderBoundary =
-                    RenderCapture::
-                    extractBoundary(
-                        image,
-                        winW,
-                        winH);
-                //----------------------------------
-                // Extract Background Region
-                //----------------------------------
-                auto tumorPixels =
-                    RenderCapture::
-                    extractTumorPixels(
-                        image,
-                        renderMask);
-                //----------------------------------
-                // Extract Background Region
-                //----------------------------------
-                auto backgroundPixels =
-                    RenderCapture::
-                    extractBackgroundPixels(
-                        image,
-                        renderMask);
-                //----------------------------------
-                // evaluate: For now use the rendered image as SSIM reference:
-                // Later we can replace this with a proper ground-truth projection.
-                //----------------------------------
-
-                auto result =
-                    evaluator.evaluate(
-                        cfg.name,
-                        renderMask,
-                        renderBoundary,
-                        image,
-                        image,
-                        tumorPixels,
-                        backgroundPixels,
-                        fps);
-                //store
-                evaluator.addResult(
-                    result);
+                    evaluator.addResult(result);
+                }
             }
 
-            //----------------------------------
-            // save results
-            //----------------------------------
-
             evaluator.printTable();
+            evaluator.saveCSV("EvaluationResults.csv");
 
-            evaluator.saveCSV(
-                "EvaluationResults.csv");
+            // Compute and print means per method (group by method base name)
+            std::map<std::string, std::vector<double>> bdsMap;
+            for (const auto &r : evaluator.getResults())
+            {
+                // method stored as "Name @angle" -> extract base
+                auto pos = r.method.find(" @");
+                std::string base = (pos == std::string::npos) ? r.method : r.method.substr(0, pos);
+                bdsMap[base].push_back(r.boundaryDice);
+            }
+
+            std::cout << "\nMean Boundary Dice per Method:\n";
+            for (const auto &kv : bdsMap)
+            {
+                double sum = 0.0;
+                for (double v : kv.second)
+                    sum += v;
+                double mean = sum / kv.second.size();
+                std::cout << kv.first << "\t" << mean << "\n";
+            }
 
             evaluationFinished = true;
-
-            std::cout
-                << "\nEvaluation Complete\n";
+            std::cout << "\nEvaluation Complete\n";
         }
-        else {
+        else
+        {
             shader.setBool(
                 "useBoundary",
                 true);
