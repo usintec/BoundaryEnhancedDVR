@@ -284,13 +284,9 @@ int main()
         GL_FRAMEBUFFER,
         0);
 
-    bool runEvaluation = false;
-    bool evaluationFinished = false;
-
-    //-----------------------------------
-    // Evaluation (multi-angle)
-    //-----------------------------------
-    // We'll produce CPU projections per-view during the evaluation loop.
+    // Publication 4-viewport layout
+    std::vector<float> viewAngles = {0.0f, 90.0f, 180.0f, 270.0f};
+    std::vector<std::pair<int, int>> viewportOffsets = {{0, 0}, {winW / 2, 0}, {0, winH / 2}, {winW / 2, winH / 2}};
     //-----------------------------------
     // Render Loop
     //-----------------------------------
@@ -315,205 +311,91 @@ int main()
         }
 
         //-----------------------------------
-        // Clear
+        // Clear main framebuffer once per frame
         //-----------------------------------
-
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glClearColor(0.01f, 0.01f, 0.015f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         //-----------------------------------
-        // Matrices
+        // Render 4 viewports (2x2 grid)
         //-----------------------------------
-
-        glm::mat4 model = glm::mat4(1.0f);
-
-        float angle = glfwGetTime() * 0.25f;
-        model = glm::rotate(model, angle, glm::vec3(0.0f, 1.0f, 0.0f));
-
-        glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-
-        glm::mat4 projection = glm::perspective(glm::radians(45.0f), float(winW) / float(winH), 0.1f, 100.0f);
-
-        //-----------------------------------
-        // First pass: render back-face texture (store cube coordinates)
-        //-----------------------------------
-
-        glBindFramebuffer(GL_FRAMEBUFFER, backFBO);
-        glViewport(0, 0, winW, winH);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-        glEnable(GL_CULL_FACE);
-        glCullFace(GL_FRONT);
-        backfaceShader.use();
-        backfaceShader.setMat4("model", model);
-        backfaceShader.setMat4("view", view);
-        backfaceShader.setMat4("projection", projection);
-
-        if (runEvaluation && !evaluationFinished)
+        for (int i = 0; i < 4; ++i)
         {
-            // Multi-angle evaluation around tumor
-            std::vector<float> angles = {0, 45, 90, 135, 180, 225, 270, 315};
+            float angDeg = viewAngles[i];
+            float ang = glm::radians(angDeg);
+            glm::mat4 modelA = glm::rotate(glm::mat4(1.0f), ang, glm::vec3(0.0f, 1.0f, 0.0f));
 
-            for (float angDeg : angles)
-            {
-                float ang = glm::radians(angDeg);
-                glm::mat4 modelA = glm::rotate(glm::mat4(1.0f), ang, glm::vec3(0.0f, 1.0f, 0.0f));
+            glm::mat4 viewA = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            glm::mat4 projectionA = glm::perspective(glm::radians(45.0f), float(winW / 2) / float(winH / 2), 0.1f, 100.0f);
 
-                glm::mat4 viewA = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-                glm::mat4 projectionA = glm::perspective(glm::radians(45.0f), float(winW) / float(winH), 0.1f, 100.0f);
-
-                // Compute CPU ground-truth projections (mask + image)
-                auto gtMask2D = RenderCapture::projectSegmentationMask(seg.voxels, seg.width, seg.height, seg.depth, modelA, viewA, projectionA, winW, winH, 0.5f);
-                auto gtImage2D = RenderCapture::projectVolumeImage(brain.voxels, brain.width, brain.height, brain.depth, modelA, viewA, projectionA, winW, winH);
-                auto gtBoundary2D = RenderCapture::extractBoundary(gtImage2D, winW, winH);
-
-                evaluator.setGroundTruth(gtMask2D, gtBoundary2D);
-
-                for (const auto &cfg : configs)
-                {
-                    glActiveTexture(GL_TEXTURE0);
-                    glBindTexture(GL_TEXTURE_3D, brainTex.id);
-                    shader.setInt("volumeTex", 0);
-
-                    glActiveTexture(GL_TEXTURE1);
-                    glBindTexture(GL_TEXTURE_3D, segTex.id);
-                    shader.setInt("labelTex", 1);
-
-                    glActiveTexture(GL_TEXTURE2);
-                    glBindTexture(GL_TEXTURE_3D, flairTex.id);
-                    shader.setInt("flairTex", 2);
-
-                    glActiveTexture(GL_TEXTURE3);
-                    glBindTexture(GL_TEXTURE_2D, backTex);
-                    shader.setInt("backfaceTex", 3);
-
-                    //----------------------------------
-                    // render configuration
-                    //----------------------------------
-
-                    glBindFramebuffer(GL_FRAMEBUFFER, evalFBO);
-                    glViewport(0, 0, winW, winH);
-                    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-                    shader.use();
-
-                    shader.setBool("useBoundary", cfg.boundary);
-                    shader.setBool("useFlair", cfg.flair);
-                    shader.setBool("useIllumination", cfg.illumination);
-
-                    // use rotated model for this angle
-                    shader.setMat4("model", modelA);
-                    shader.setMat4("view", viewA);
-                    shader.setMat4("projection", projectionA);
-
-                    cube.draw();
-
-                    glFinish();
-
-                    //----------------------------------
-                    // FPS Measurement
-                    //----------------------------------
-                    double start = glfwGetTime();
-                    cube.draw();
-                    glFinish();
-                    double end = glfwGetTime();
-                    double fpsLocal = 1.0 / (end - start);
-
-                    //----------------------------------
-                    // capture image
-                    //----------------------------------
-                    auto image = RenderCapture::captureFloatImage(winW, winH);
-                    auto renderMask = RenderCapture::extractMask(image, winW, winH);
-                    auto renderBoundary = RenderCapture::extractBoundary(image, winW, winH);
-
-                    // Use GT mask to extract tumor/background pixels from GT image
-                    auto tumorPixels = RenderCapture::extractTumorPixels(gtImage2D, gtMask2D);
-                    auto backgroundPixels = RenderCapture::extractBackgroundPixels(gtImage2D, gtMask2D);
-
-                    auto result = evaluator.evaluate(cfg.name + " @" + std::to_string((int)angDeg), renderMask, renderBoundary, image, gtImage2D, tumorPixels, backgroundPixels, fpsLocal);
-
-                    evaluator.addResult(result);
-                }
-            }
-
-            evaluator.printTable();
-            evaluator.saveCSV("EvaluationResults.csv");
-
-            // Compute and print means per method (group by method base name)
-            std::map<std::string, std::vector<double>> bdsMap;
-            for (const auto &r : evaluator.getResults())
-            {
-                // method stored as "Name @angle" -> extract base
-                auto pos = r.method.find(" @");
-                std::string base = (pos == std::string::npos) ? r.method : r.method.substr(0, pos);
-                bdsMap[base].push_back(r.boundaryDice);
-            }
-
-            std::cout << "\nMean Boundary Dice per Method:\n";
-            for (const auto &kv : bdsMap)
-            {
-                double sum = 0.0;
-                for (double v : kv.second)
-                    sum += v;
-                double mean = sum / kv.second.size();
-                std::cout << kv.first << "\t" << mean << "\n";
-            }
-
-            evaluationFinished = true;
-            std::cout << "\nEvaluation Complete\n";
-        }
-        else
-        {
-            shader.setBool(
-                "useBoundary",
-                true);
-
-            shader.setBool(
-                "useFlair",
-                true);
-
-            shader.setBool(
-                "useIllumination",
-                true);
-
-            cube.draw();
-
-            // Second pass: main volume render
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            //-----------------------------------
+            // Backface pass for this view
+            //-----------------------------------
+            glBindFramebuffer(GL_FRAMEBUFFER, backFBO);
             glViewport(0, 0, winW, winH);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-            glCullFace(GL_BACK);
-            shader.use();
+            glEnable(GL_CULL_FACE);
+            glCullFace(GL_FRONT);
+            backfaceShader.use();
+            backfaceShader.setMat4("model", modelA);
+            backfaceShader.setMat4("view", viewA);
+            backfaceShader.setMat4("projection", projectionA);
+            glDisable(GL_SCISSOR_TEST);
+            cube.draw();
 
-            shader.setMat4("model", model);
-            shader.setMat4("view", view);
-            shader.setMat4("projection", projection);
+            //-----------------------------------
+            // Main volume render to screen viewport
+            //-----------------------------------
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-            shader.setVec3("cameraPos", 0.0f, 0.0f, 4.0f);
-            shader.setVec3("lightPos", 2.0f, 2.0f, 2.0f);
+            int vpX = viewportOffsets[i].first;
+            int vpY = viewportOffsets[i].second;
+            int vpW = winW / 2;
+            int vpH = winH / 2;
 
-            // Bind volume and label textures
+            glViewport(vpX, vpY, vpW, vpH);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(vpX, vpY, vpW, vpH);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+            // Bind textures
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_3D, brainTex.id);
-            shader.setInt("volumeTex", 0);
 
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_3D, segTex.id);
-            shader.setInt("labelTex", 1);
 
             glActiveTexture(GL_TEXTURE2);
             glBindTexture(GL_TEXTURE_3D, flairTex.id);
-            shader.setInt("flairTex", 2);
 
-            // Back-face texture (screen aligned)
             glActiveTexture(GL_TEXTURE3);
             glBindTexture(GL_TEXTURE_2D, backTex);
-            shader.setInt("backfaceTex", 3);
-            shader.setVec2("screenSize", (float)winW, (float)winH);
 
-            // Draw proxy cube for volume
+            // Render with evaluation settings
+            shader.use();
+            glCullFace(GL_BACK);
+
+            shader.setBool("useBoundary", true);
+            shader.setBool("useFlair", true);
+            shader.setBool("useIllumination", true);
+
+            shader.setInt("volumeTex", 0);
+            shader.setInt("labelTex", 1);
+            shader.setInt("flairTex", 2);
+            shader.setInt("backfaceTex", 3);
+
+            shader.setMat4("model", modelA);
+            shader.setMat4("view", viewA);
+            shader.setMat4("projection", projectionA);
+
+            shader.setVec3("cameraPos", 0.0f, 0.0f, 4.0f);
+            shader.setVec3("lightPos", 2.0f, 2.0f, 2.0f);
+            shader.setVec2("screenSize", (float)vpW, (float)vpH);
+
             cube.draw();
+            glDisable(GL_SCISSOR_TEST);
         }
         //-----------------------------------
         // Present
