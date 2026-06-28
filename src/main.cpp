@@ -326,8 +326,8 @@ int main()
             float ang = glm::radians(angDeg);
             glm::mat4 modelA = glm::rotate(glm::mat4(1.0f), ang, glm::vec3(0.0f, 1.0f, 0.0f));
 
-            glm::mat4 viewA = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-            glm::mat4 projectionA = glm::perspective(glm::radians(45.0f), float(winW / 2) / float(winH / 2), 0.1f, 100.0f);
+            glm::mat4 viewA = glm::lookAt(glm::vec3(0.0f, 0.0f, 2.2f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            glm::mat4 projectionA = glm::perspective(glm::radians(30.0f), float(winW / 2) / float(winH / 2), 0.1f, 100.0f);
 
             //-----------------------------------
             // Backface pass for this view
@@ -390,8 +390,8 @@ int main()
             shader.setMat4("view", viewA);
             shader.setMat4("projection", projectionA);
 
-            shader.setVec3("cameraPos", 0.0f, 0.0f, 4.0f);
-            shader.setVec3("lightPos", 2.0f, 2.0f, 2.0f);
+            shader.setVec3("cameraPos", 0.0f, 0.0f, 2.2f);
+            shader.setVec3("lightPos", 1.2f, 1.2f, 2.2f);
             shader.setVec2("screenSize", (float)vpW, (float)vpH);
 
             cube.draw();
