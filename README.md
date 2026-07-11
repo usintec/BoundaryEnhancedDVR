@@ -1,6 +1,7 @@
 # Boundary-Enhanced DVR
 ![alt text](image.png)
 ## Project Overview
+![alt text](image-1.png)
 
 `BoundaryEnhancedDVR` is a GPU-based volume rendering application for Windows that demonstrates boundary-enhanced direct volume rendering (DVR) using medical MRI and segmentation data stored in NIfTI format. The program loads 3D brain volumes, uploads them as 3D textures, computes a ray-marched image inside a cube proxy geometry, and renders four different fixed views in a 2x2 viewport grid.
 
